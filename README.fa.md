@@ -6,6 +6,7 @@
 
 **طراحی سیستم · جزئیات داخلی Node.js/V8 · جزئیات داخلی Linux/OS · مهندسی پایگاه داده**
 
+[![CI](https://github.com/alirh6/mockforge/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square)](https://github.com/alirh6/mockforge/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/badge/tests-235%2F235-brightgreen?style=flat-square)](#-تست--اعتبارسنجی)
 [![Verification](https://img.shields.io/badge/e2e_checks-15%2F15-brightgreen?style=flat-square)](#-تست--اعتبارسنجی)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict%20·%20zero%20any-3178C6?style=flat-square)](tsconfig.base.json)
