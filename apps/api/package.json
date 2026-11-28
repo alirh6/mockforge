@@ -1,0 +1,22 @@
+{
+  "name": "@mockforge/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MockForge backend core: Fastify HTTP API, session services and SSE chat streaming over the LLM orchestration layer.",
+  "type": "module",
+  "main": "./src/main.ts",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@fastify/cors": "^10.0.1",
+    "@mockforge/config": "*",
+    "@mockforge/contracts": "*",
+    "@mockforge/crypto": "*",
+    "@mockforge/db": "*",
+    "@mockforge/llm": "*",
+    "fastify": "^5.2.0",
+    "zod": "^3.24.1"
+  }
+}

@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+
+# Build artifacts
+dist/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+*.key
+
+# Databases (SQLite)
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Test & coverage output
+coverage/
+
+# OS noise
+.DS_Store
+Thumbs.db
+
+# Local-only artifacts (recovery + internal review notes)
+recovery/
+internal/

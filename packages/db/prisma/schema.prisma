@@ -1,0 +1,189 @@
+// MockForge — Phase 1 persistence schema (SQLite).
+//
+// Enum enforcement strategy: SQLite has no native ENUM and the Prisma SQLite
+// connector does not emit CHECK constraints, so every categorical field is a
+// TEXT column whose allowed values are defined in @mockforge/contracts and
+// enforced at every write boundary (service layer + Zod). See
+// docs/DATA-MODEL.md for the full integrity model.
+//
+// Tables are snake_case via @@map; column names stay camelCase (Prisma
+// default) — SQLite identifiers are case-insensitive.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model UserPreferences {
+  id                      String   @id
+  defaultLlmConfigId      String?  @unique
+  theme                   String   @default("terminal-dark")
+  speechRecognitionLocale String   @default("en-US")
+  textToSpeechEnabled     Boolean  @default(true)
+  sessionDefaultMode      String   @default("VOICE")
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  defaultLlmConfig LlmConfig?         @relation("UserDefaultLlmConfig", fields: [defaultLlmConfigId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  llmConfigs       LlmConfig[]        @relation("UserLlmConfigs")
+  sessions         InterviewSession[]
+
+  @@map("user_preferences")
+}
+
+model LlmConfig {
+  id                   String    @id @default(cuid())
+  preferencesId        String
+  label                String
+  /// 'openai' | 'groq' | 'ollama' | 'custom' — validated by @mockforge/contracts
+  provider             String
+  baseUrl              String
+  /// AES-256-GCM envelope (mfenc-v1...); plaintext is never persisted.
+  apiKeyCipher         String?
+  /// Masked display hint, e.g. "sk-••••3456".
+  apiKeyHint           String?
+  model                String
+  temperature          Float     @default(0.7)
+  topP                 Float     @default(1.0)
+  maxOutputTokens      Int       @default(2048)
+  requestTimeoutMs     Int       @default(60000)
+  maxRetries           Int       @default(3)
+  isDefault            Boolean   @default(false)
+  lastValidatedAt      DateTime?
+  lastValidationStatus String?
+  lastValidationDetail String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  preferences        UserPreferences    @relation("UserLlmConfigs", fields: [preferencesId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  /// Back-relation: the preferences row (if any) that uses this config as its default.
+  defaultForPreferences UserPreferences? @relation("UserDefaultLlmConfig")
+  sessions           InterviewSession[]
+
+  @@unique([preferencesId, label])
+  @@map("llm_configs")
+}
+
+model InterviewSession {
+  id             String    @id @default(cuid())
+  preferencesId  String
+  llmConfigId    String?
+  topicId        String?
+  track          String
+  difficulty     String
+  mode           String    @default("VOICE")
+  status         String    @default("CREATED")
+  /// Current phase of the interview FSM (see packages/contracts interview-state).
+  phase          String    @default("CLARIFICATION")
+  /// JSON TEXT: PhaseHistoryEntry[] — audit trail of FSM transitions.
+  phaseHistoryJson String?
+  /// Snapshot of the drill prompt at session start (survives topic edits).
+  scenarioPrompt String
+  plannedTurns   Int       @default(8)
+  startedAt      DateTime?
+  completedAt    DateTime?
+  durationMs     Int?
+  totalScore     Float?
+  /// Free-form JSON TEXT (session metadata), validated on read via codecs.
+  sessionMetaJson String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  preferences UserPreferences @relation(fields: [preferencesId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  llmConfig   LlmConfig?      @relation(fields: [llmConfigId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  topic       TopicBank?      @relation(fields: [topicId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  turns       Turn[]
+  evaluation  Evaluation?
+
+  @@index([preferencesId, startedAt])
+  @@index([track, status])
+  @@map("interview_sessions")
+}
+
+model Turn {
+  id           String    @id @default(cuid())
+  sessionId    String
+  /// Zero-based ordinal within the session; (sessionId, turnIndex) unique.
+  turnIndex    Int
+  /// 'USER' | 'ASSISTANT' | 'SYSTEM'
+  role         String
+  /// FSM phase snapshot: the interview phase when this turn was created.
+  phase        String?
+  transcript   String    @default("")
+  durationMs   Int?
+  startedAt    DateTime?
+  /// JSON TEXT payload: token usage, audio metrics, model, finish reason.
+  payloadJson  String?
+  createdAt    DateTime  @default(now())
+
+  session InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@unique([sessionId, turnIndex])
+  @@map("turns")
+}
+
+model Evaluation {
+  id                String   @id @default(cuid())
+  /// One evaluation per session (1:1).
+  sessionId         String   @unique
+  /// PENDING → COMPLETED | FAILED. PENDING rows exist only while the
+  /// evaluation LLM call is in flight (or after a crash mid-run).
+  status            String   @default("PENDING")
+  /// Failure diagnostic when status = FAILED (truncated to 500 chars).
+  error             String?
+  depthScore        Float?
+  edgeCaseScore     Float?
+  scalabilityScore  Float?
+  articulationScore Float?
+  overallScore      Float?
+  summary           String   @default("")
+  /// JSON TEXT: string[] of strengths.
+  strengthsJson     String?
+  /// JSON TEXT: GapItem[] from the Phase 3 gap analysis (optional here).
+  gapsJson          String?
+  /// JSON TEXT: string[] of weaknesses (Phase 4 evaluation contract).
+  weaknessesJson    String?
+  /// JSON TEXT: string[] of actionable takeaways (Phase 4 evaluation contract).
+  takeawaysJson     String?
+  mermaidCode       String?
+  modelUsed         String?
+  promptTokens      Int?
+  completionTokens  Int?
+  createdAt         DateTime @default(now())
+
+  session InterviewSession @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("evaluations")
+}
+
+model TopicBank {
+  id                   String   @id @default(cuid())
+  slug                 String   @unique
+  track                String
+  category             String
+  title                String
+  difficulty           String
+  estimatedMinutes     Int
+  description          String
+  prompt               String
+  systemPromptSeed     String
+  /// JSON TEXT: string[] of probing questions.
+  probingQuestionsJson String
+  /// JSON TEXT: TopicEvaluationFocus { depth, edgeCases, scalability, articulation }.
+  evaluationFocusJson  String
+  /// JSON TEXT: string[] of tags.
+  tagsJson             String
+  sortOrder            Int      @default(0)
+  isArchived           Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  sessions InterviewSession[]
+
+  @@index([track, difficulty, sortOrder])
+  @@map("topic_bank")
+}

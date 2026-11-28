@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+/* MockForge terminal theme — high-contrast dark, tuned for developer
+   ergonomics. Everything is bundled locally: no web fonts, no CDNs. */
+@theme {
+  --color-term-bg: #0a0c10;
+  --color-term-panel: #12161d;
+  --color-term-raised: #171c25;
+  --color-term-border: #273040;
+  --color-term-accent: #34d399;
+  --color-term-accent-dim: #10b981;
+  --color-term-user: #fbbf24;
+  --color-term-danger: #f87171;
+  --color-term-muted: #94a3b8;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", "Fira Code", Consolas, monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-term-bg font-mono text-zinc-100 antialiased;
+  font-size: 14px;
+}
+
+:focus-visible {
+  @apply outline-2 outline-offset-2 outline-term-accent;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b3442 transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #2b3442;
+  border-radius: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Markdown rendering (assistant turns) */
+.md-body {
+  @apply text-[13.5px] leading-relaxed text-zinc-200;
+}
+.md-body > * + * {
+  @apply mt-3;
+}
+.md-body h1,
+.md-body h2,
+.md-body h3 {
+  @apply mt-5 font-semibold text-zinc-50;
+}
+.md-body h1 {
+  @apply text-lg;
+}
+.md-body h2 {
+  @apply text-base;
+}
+.md-body h3 {
+  @apply text-sm;
+}
+.md-body ul {
+  @apply list-disc pl-5;
+}
+.md-body ol {
+  @apply list-decimal pl-5;
+}
+.md-body li + li {
+  @apply mt-1;
+}
+.md-body a {
+  @apply text-term-accent underline decoration-term-accent/40 hover:decoration-term-accent;
+}
+.md-body blockquote {
+  @apply border-l-2 border-term-accent/50 pl-3 text-term-muted;
+}
+.md-body table {
+  @apply w-full border-collapse text-xs;
+}
+.md-body th,
+.md-body td {
+  @apply border border-term-border px-2 py-1 text-left;
+}
+.md-body th {
+  @apply bg-term-raised text-zinc-100;
+}
+.md-body strong {
+  @apply text-zinc-50;
+}
+.md-body hr {
+  @apply border-term-border;
+}
+.md-body .inline-code {
+  @apply rounded bg-term-raised px-1.5 py-0.5 text-[12.5px] text-term-accent;
+}

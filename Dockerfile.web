@@ -1,0 +1,87 @@
+# ---------------------------------------------------------------------------
+# Stage: base — shared Node.js foundation
+# ---------------------------------------------------------------------------
+FROM node:20-alpine AS base
+WORKDIR /app
+
+# ---------------------------------------------------------------------------
+# Stage: deps — install ALL dependencies
+# ---------------------------------------------------------------------------
+FROM base AS deps
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/crypto/package.json packages/crypto/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/config/package.json packages/config/package.json
+COPY packages/llm/package.json packages/llm/package.json
+# Prisma schema: the @prisma/client postinstall script runs `prisma generate`
+# during npm ci — the schema must be present for this to succeed.
+COPY packages/db/prisma/schema.prisma packages/db/prisma/
+RUN npm ci
+
+# ---------------------------------------------------------------------------
+# Stage: builder — generate Prisma client + build web bundle
+# ---------------------------------------------------------------------------
+FROM deps AS builder
+COPY packages/ packages/
+COPY apps/ apps/
+COPY tsconfig.json tsconfig.base.json ./
+COPY vitest.config.ts ./
+RUN npx prisma generate --schema packages/db/prisma/schema.prisma
+RUN npm run build:web
+
+# ---------------------------------------------------------------------------
+# Stage: web-runner — fully non-root nginx serving static files
+#
+# Security model: the ENTIRE nginx process (master + workers) runs as the
+# unprivileged `nginx` user (uid 101 on Alpine). No root process at any point.
+#
+# Why this works without root:
+#   - listen 8080 (non-privileged port > 1024)
+#   - PID file at /tmp/nginx.pid (world-writable directory)
+#   - Temp paths under /tmp and /var/cache/nginx (chowned to nginx)
+#
+# The static content in /usr/share/nginx/html is chowned to nginx so the
+# server can read it. The compose maps host port 80 → container port 8080.
+#
+# Alpine nginx image already creates the `nginx` user (uid 101) and the
+# /var/cache/nginx directory — we chown them here and override the default
+# config with a non-root-compatible one (pid + temp paths + listen port).
+# ---------------------------------------------------------------------------
+FROM nginx:1.27-alpine AS web-runner
+
+# Remove the stock configs (replaced below with non-root-compatible versions)
+RUN rm -f /etc/nginx/nginx.conf /etc/nginx/conf.d/default.conf
+
+# Create non-root-writable temp/cache directories.
+# /var/cache/nginx/* are the standard nginx temp paths (client_body, proxy,
+# fastcgi, uwsgi, scgi) — chowned to the nginx user (uid 101).
+RUN mkdir -p /var/cache/nginx/client_temp \
+              /var/cache/nginx/proxy_temp \
+              /var/cache/nginx/fastcgi_temp \
+              /var/cache/nginx/uwsgi_temp \
+              /var/cache/nginx/scgi_temp \
+              /tmp/nginx \
+    && chown -R nginx:nginx /var/cache/nginx \
+    && chown -R nginx:nginx /usr/share/nginx/html
+
+# Copy the non-root nginx config + static build output
+COPY nginx.conf /etc/nginx/nginx.conf
+COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+
+# Ensure all static content is readable by the nginx user
+RUN chmod -R a+rX /usr/share/nginx/html
+
+# Security: entire nginx process (master + workers) runs as nginx (uid 101).
+# No root process exists in this container at any point during its lifecycle.
+USER nginx
+
+EXPOSE 8080
+
+# nginx handles SIGQUIT natively for graceful shutdown (drains workers);
+# Docker's default stop signal is SIGTERM which nginx also handles.
+# The compose stop_grace_period: 15s gives nginx time to drain workers
+# before Docker escalates to SIGKILL.
+CMD ["nginx", "-g", "daemon off;"]

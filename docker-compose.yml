@@ -1,0 +1,51 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: mockforge-api
+    restart: unless-stopped
+    init: true
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - DATABASE_URL=file:/app/data/mockforge.db
+      - MOCKFORGE_MASTER_KEY_FILE=/app/data/master.key
+      - LOG_LEVEL=info
+    volumes:
+      # Named volume: SQLite DB + master key persist across container teardown
+      - api-data:/app/data
+    expose:
+      - "8787"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    stop_grace_period: 12s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    container_name: mockforge-web
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    # Nginx must outlive the API's 12 s deterministic drain so upstream
+    # SSE/HTTP responses reach clients before the proxy is killed.
+    stop_grace_period: 15s
+    healthcheck:
+      # Tests nginx itself is alive and serving (NOT proxied to the API —
+      # that would test the API container, not this one).
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  api-data:

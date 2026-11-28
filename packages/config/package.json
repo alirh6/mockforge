@@ -1,0 +1,21 @@
+{
+  "name": "@mockforge/config",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Core configuration engine: environment loading, LLM provider validation/probing and encrypted API-key storage.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@mockforge/contracts": "*",
+    "@mockforge/crypto": "*",
+    "@prisma/client": "^6.5.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@mockforge/db": "*"
+  }
+}

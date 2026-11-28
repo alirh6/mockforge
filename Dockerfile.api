@@ -1,0 +1,77 @@
+# ---------------------------------------------------------------------------
+# Stage: base — shared Node.js + tini foundation
+# ---------------------------------------------------------------------------
+FROM node:20-alpine AS base
+WORKDIR /app
+# PID-1 signal forwarding is handled by Docker's built-in init (init: true in
+# docker-compose.yml), which provides tini-equivalent zombie reaping and
+# SIGTERM forwarding without an additional package dependency.
+
+# ---------------------------------------------------------------------------
+# Stage: deps — install ALL dependencies (dev included: tsx/prisma CLI needed
+#        for source-export runtime; stripped would break the monorepo layout)
+# ---------------------------------------------------------------------------
+FROM base AS deps
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/web/package.json apps/web/package.json
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/crypto/package.json packages/crypto/package.json
+COPY packages/db/package.json packages/db/package.json
+COPY packages/config/package.json packages/config/package.json
+COPY packages/llm/package.json packages/llm/package.json
+# Prisma schema: the @prisma/client postinstall script runs `prisma generate`
+# during npm ci — the schema must be present for this to succeed.
+COPY packages/db/prisma/schema.prisma packages/db/prisma/
+RUN npm ci
+
+# ---------------------------------------------------------------------------
+# Stage: builder — generate Prisma client + build web bundle
+# ---------------------------------------------------------------------------
+FROM deps AS builder
+COPY packages/ packages/
+COPY apps/ apps/
+COPY tsconfig.json tsconfig.base.json ./
+COPY vitest.config.ts ./
+# Prisma client generation (needed by @mockforge/db at runtime)
+RUN npx prisma generate --schema packages/db/prisma/schema.prisma
+# Web production build (Vite → apps/web/dist/ with sourcemaps)
+RUN npm run build:web
+
+# ---------------------------------------------------------------------------
+# Stage: api-runner — production API runtime
+# ---------------------------------------------------------------------------
+FROM base AS api-runner
+ENV NODE_ENV=production
+
+# Runtime source files (tsx compiles on-the-fly; workspace packages use
+# source exports). Tests, docs, node_modules, and dist are excluded via
+# .dockerignore.
+COPY --from=deps /app/node_modules ./node_modules
+COPY packages/contracts/package.json packages/contracts/package.json
+COPY packages/contracts/src packages/contracts/src
+COPY packages/crypto/package.json packages/crypto/package.json
+COPY packages/crypto/src packages/crypto/src
+COPY packages/db/package.json packages/db/package.json
+COPY packages/db/src packages/db/src
+COPY packages/db/prisma packages/db/prisma
+COPY packages/config/package.json packages/config/package.json
+COPY packages/config/src packages/config/src
+COPY packages/llm/package.json packages/llm/package.json
+COPY packages/llm/src packages/llm/src
+COPY apps/api/package.json apps/api/package.json
+COPY apps/api/src apps/api/src
+COPY tsconfig.json tsconfig.base.json ./
+
+# Security: dedicated non-root user; SQLite data directory on the volume
+RUN addgroup -S mockforge \
+    && adduser -S mockforge -G mockforge \
+    && mkdir -p /app/data \
+    && chown -R mockforge:mockforge /app
+USER mockforge
+
+EXPOSE 8787
+
+# Entrypoint: `init: true` in docker-compose.yml provides the init process
+# (PID-1 signal forwarding). The CMD runs migrations then starts the server.
+CMD ["sh", "-c", "npx prisma migrate deploy --schema packages/db/prisma/schema.prisma && npx tsx apps/api/src/main.ts"]

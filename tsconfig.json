@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@mockforge/contracts": ["packages/contracts/src/index.ts"],
+      "@mockforge/crypto": ["packages/crypto/src/index.ts"],
+      "@mockforge/db": ["packages/db/src/index.ts"],
+      "@mockforge/db/testing": ["packages/db/src/testing.ts"],
+      "@mockforge/config": ["packages/config/src/index.ts"],
+      "@mockforge/llm": ["packages/llm/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "packages/*/prisma/**/*.ts",
+    "apps/api/src/**/*.ts",
+    "apps/api/test/**/*.ts",
+    "scripts/**/*.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": ["node_modules", "**/dist", "apps/web"]
+}

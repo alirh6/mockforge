@@ -1,0 +1,59 @@
+{
+  "name": "mockforge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MockForge — self-hosted technical mock interview studio (System Design, runtimes, OS internals, databases).",
+  "author": "ali rahimpanah",
+  "license": "MIT",
+  "homepage": "https://github.com/alirh6/mockforge#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alirh6/mockforge.git"
+  },
+  "keywords": [
+    "mock-interview",
+    "interview-practice",
+    "system-design",
+    "llm",
+    "openai-compatible",
+    "sse-streaming",
+    "fastify",
+    "react",
+    "typescript",
+    "sqlite",
+    "prisma",
+    "local-first",
+    "self-hosted"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "postinstall": "prisma generate --schema packages/db/prisma/schema.prisma",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:migrate": "prisma migrate dev --schema packages/db/prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema packages/db/prisma/schema.prisma",
+    "db:seed": "tsx packages/db/prisma/seed.ts",
+    "db:rollback:phase1": "prisma db execute --file packages/db/prisma/rollbacks/0001_init.down.sql --schema packages/db/prisma/schema.prisma && prisma db execute --file packages/db/prisma/rollbacks/0001_init.journal-cleanup.sql --schema packages/db/prisma/schema.prisma",
+    "db:rollback:demo": "tsx scripts/verify-rollback-procedure.ts",
+    "dev:api": "npm run dev --workspace @mockforge/api",
+    "start:api": "npm run start --workspace @mockforge/api",
+    "dev:web": "npm run dev --workspace @mockforge/web",
+    "build:web": "npm run build --workspace @mockforge/web",
+    "verify": "tsx scripts/verify-phase1.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "dotenv": "^16.4.5",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}
